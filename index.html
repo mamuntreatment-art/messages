@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3-Person Collaborative Space</title>
+    <!-- Tailwind CSS for Responsive Design -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Supabase CDN for Real-time Database -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        .chat-messages {
+            height: calc(100vh - 320px);
+            min-height: 300px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans antialiased Lithe">
+
+    <div class="max-w-4xl mx-auto p-4 md:p-6">
+        <!-- Header -->
+        <header class="bg-blue-600 text-white p-4 rounded-t-xl shadow-md text-center">
+            <h1 class="text-xl md:text-2xl font-bold">👤👤👤 3-Person Online Space</h1>
+            <p class="text-xs md:text-sm opacity-90 mt-1">Real-time PC & Mobile Compatible</p>
+        </header>
+
+        <!-- Step 1: Identity Selection -->
+        <div id="user-selection" class="bg-white p-6 rounded-b-xl shadow-md mb-6 text-center">
+            <h3 class="text-lg font-semibold mb-4 text-gray-700">আপনার প্রোফাইল বেছে নিন:</h3>
+            <div class="grid grid-cols-3 gap-4">
+                <button onclick="selectUser('Person 1')" class="bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-3 px-2 rounded-lg transition shadow">Person 1</button>
+                <button onclick="selectUser('Person 2')" class="bg-indigo-500 hover:bg-indigo-600 text-white font-medium py-3 px-2 rounded-lg transition shadow">Person 2</button>
+                <button onclick="selectUser('Person 3')" class="bg-amber-500 hover:bg-amber-600 text-white font-medium py-3 px-2 rounded-lg transition shadow">Person 3</button>
+            </div>
+        </div>
+
+        <!-- Step 2: Main Workspace (Hidden until user is selected) -->
+        <div id="main-workspace" class="hidden bg-white rounded-b-xl shadow-md p-4 md:p-6">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <div class="text-sm md:text-base font-medium text-gray-600">
+                    লগইন আছেন: <span id="current-user-display" class="font-bold text-blue-600"></span>
+                </div>
+                <button onclick="logout()" class="text-xs bg-red-100 hover:bg-red-200 text-red-600 px-3 py-1 rounded">পরিবর্তন করুন</button>
+            </div>
+
+            <!-- Chat Area -->
+            <div class="bg-gray-50 border rounded-xl p-4 shadow-inner">
+                <div id="chat-box" class="chat-messages overflow-y-auto space-y-3 pr-2">
+                    <!-- Messages will appear here dynamically -->
+                    <div class="text-center text-gray-400 text-sm my-4">কোনো মেসেজ নেই। কথা বলা শুরু করুন!</div>
+                </div>
+
+                <!-- Input Area -->
+                <div class="mt-4 flex gap-2">
+                    <input type="text" id="message-input" placeholder="এখানে মেসেজ লিখুন..." class="flex-1 border rounded-lg px-4 py-2 text-sm md:text-base focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button onclick="sendMessage()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-medium text-sm md:text-base transition">পাঠান</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- SUPABASE CONFIGURATION ---
+        // আপনার Supabase প্রজেক্টের URL এবং Anon Key এখানে বসান
+        const SUPABASE_URL = "ryulbiwteuszeoxifsif";
+        const SUPABASE_KEY = "sb_secret_onUVNwkp1BZKTnKFErS6hw_0ueSzoiT";
+        
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let currentUser = localStorage.getItem('chat_user') || null;
+
+        // Initialize App
+        window.onload = function() {
+            if (currentUser) {
+                showWorkspace();
+                loadMessages();
+                listenToChanges();
+            }
+        };
+
+        function selectUser(user) {
+            currentUser = user;
+            localStorage.setItem('chat_user', user);
+            showWorkspace();
+            loadMessages();
+            listenToChanges();
+        }
+
+        function showWorkspace() {
+            document.getElementById('user-selection').classList.add('hidden');
+            document.getElementById('main-workspace').classList.remove('hidden');
+            document.getElementById('current-user-display').innerText = currentUser;
+        }
+
+        function logout() {
+            localStorage.removeItem('chat_user');
+            location.reload();
+        }
+
+        // Load existing messages from Supabase
+        async function loadMessages() {
+            let { data: messages, error } = await supabase
+                .from('messages')
+                .select('*')
+                .order('created_at', { ascending: true })
+                .limit(50);
+
+            if (error) console.error('Error loading messages:', error);
+            else renderMessages(messages);
+        }
+
+        // Render messages into HTML
+        function renderMessages(messages) {
+            const chatBox = document.getElementById('chat-box');
+            chatBox.innerHTML = '';
+
+            if(messages.length === 0) {
+                chatBox.innerHTML = `<div class="text-center text-gray-400 text-sm my-4">কোনো মেসেজ নেই। কথা বলা শুরু করুন!</div>`;
+                return;
+            }
+
+            messages.forEach(msg => {
+                const isMe = msg.sender === currentUser;
+                const msgHtml = `
+                    <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+                        <span class="text-xs text-gray-500 mb-0.5 px-1">${msg.sender}</span>
+                        <div class="max-w-[75%] rounded-lg px-4 py-2 text-sm shadow-sm ${
+                            isMe ? 'bg-blue-500 text-white rounded-tr-none' : 'bg-white text-gray-800 border rounded-tl-none'
+                        }">
+                            ${msg.text}
+                        </div>
+                    </div>
+                `;
+                chatBox.insertAdjacentHTML('beforeend', msgHtml);
+            });
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        // Send message to Supabase
+        async function sendMessage() {
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            input.value = '';
+
+            const { error } = await supabase
+                .from('messages')
+                .insert([{ sender: currentUser, text: text }]);
+
+            if (error) console.error('Error sending message:', error);
+        }
+
+        // Real-time Database Listener (Magic happens here!)
+        function listenToChanges() {
+            supabase
+                .channel('public:messages')
+                .on('postgres_changes', { event: 'INSERT', scheme: 'public', table: 'messages' }, payload => {
+                    loadMessages(); // Reload messages instantly when someone sends a new one
+                })
+                .subscribe();
+        }
+
+        // Enter key support for input
+        document.getElementById('message-input').addEventListener("keyup", function(event) {
+            if (event.key === "Enter") {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
